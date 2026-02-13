@@ -1,0 +1,28 @@
+# The path to the local model directory or Hugging Face repo.
+model: "mlx-community/Qwen2.5-7B-Instruct-4bit"
+
+# The path to the train and validation data.
+train: "data"
+data: "data" # mlx-lm uses 'data' directory containing train.jsonl and valid.jsonl
+
+# The fine-tuning parameters.
+seed: 42
+lora_layers: 16
+lora_parameters:
+  rank: 8
+  alpha: 16
+  dropout: 0.05
+  scale: 10.0
+
+batch_size: 1
+iters: 1000 # Short run for demo/testing. Increase to 5000+ for real results.
+val_batches: 25
+steps_per_report: 10
+steps_per_eval: 200
+resume_adapter_file: null
+adapter_path: "adapters"
+save_every: 200
+
+# Training resources
+max_seq_length: 2048
+grad_checkpoint: true

@@ -1,0 +1,24 @@
+# OS X
+.DS_Store
+
+# Swift/Xcode
+.build/
+.swiftpm/
+Package.resolved
+DerivedData/
+*.xcodeproj/
+*.xcworkspace/
+
+# Python
+.venv*/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Project Specific
+data/
+output/
+tmp/
+.agent/
+.gemini/
+*.log

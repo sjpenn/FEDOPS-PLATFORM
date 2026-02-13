@@ -1,0 +1,7 @@
+requests
+pandas
+datasets
+PyPDF2
+python-docx
+huggingface_hub
+pdfminer.six
