@@ -16,7 +16,15 @@ struct DashboardView: View {
                     StatCard(title: "Opportunities", value: "\(viewModel.totalOpportunities)", trend: "+12%", color: .blue)
                     StatCard(title: "Pipeline Value", value: viewModel.totalPipelineValue.formatted(.currency(code: "USD")), trend: "+$2.4M", color: .green)
                     StatCard(title: "Weighted Value", value: viewModel.weightedValue.formatted(.currency(code: "USD")), trend: "28% pWin", color: .orange)
+                    
+                    StatCard(title: "Active Contracts", value: "\(viewModel.totalContracts)", trend: "Live", color: .purple)
+                    StatCard(title: "Compliance Findings", value: "\(viewModel.openFindings)", trend: "Critical", color: .red)
+                    StatCard(title: "Active Projects", value: "\(viewModel.activeProjects)", trend: "Delivery", color: .cyan)
                 }
+                
+                RevenueForecastView(projections: viewModel.revenueProjections)
+                    .frame(maxWidth: .infinity)
+                    .transition(.move(edge: .top).combined(with: .opacity))
                 
                 HStack(spacing: 24) {
                     // Pipeline Status Chart

@@ -71,6 +71,9 @@ struct ProfileView: View {
                         }
                     }
                     
+                    APIConfigurationView()
+                        .padding(.top, 16)
+                    
                     IntelligenceDepthView(contracts: viewModel.contracts, artifacts: viewModel.artifacts)
                 }
                 .opacity(viewModel.currentEntity == nil ? 0.5 : 1.0)

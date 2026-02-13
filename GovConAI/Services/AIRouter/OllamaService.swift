@@ -65,6 +65,33 @@ actor OllamaService: AIServiceProtocol {
         throw AIError.inferenceFailed("Invalid Ollama Response")
     }
     
+    func generateEmbeddings(text: String) async throws -> [Float] {
+        let url = baseURL.appendingPathComponent("embeddings")
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let model = await SettingsManager.shared.ollamaModelName
+        
+        let body: [String: Any] = [
+            "model": model,
+            "prompt": text
+        ]
+        
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await session.data(for: request)
+        
+        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
+            throw AIError.inferenceFailed("Ollama Embedding Error")
+        }
+        
+        if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let embedding = json["embedding"] as? [Float] {
+            return embedding
+        }
+        
+        throw AIError.inferenceFailed("Invalid Embedding Response")
+    }
+    
     func generateStream(prompt: String) -> AsyncThrowingStream<String, Error> {
         return AsyncThrowingStream { continuation in
             Task {

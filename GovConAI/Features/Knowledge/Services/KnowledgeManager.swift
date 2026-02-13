@@ -143,9 +143,12 @@ class KnowledgeManager {
                         finalFileName = baseFileName
                     }
                     
+                    let embedding = try? await AIRouter.shared.generateEmbeddings(text: text.prefix(512).lowercased())
+                    let embeddingData = embedding != nil ? try? JSONEncoder().encode(embedding) : nil
+
                     try? await DatabaseManager.shared.dbQueue.write { db in
-                        try db.execute(sql: "INSERT INTO knowledge_content (sourceId, fileName, content) VALUES (?, ?, ?)", 
-                                     arguments: [source.id, finalFileName, text])
+                        try db.execute(sql: "INSERT INTO knowledge_content (sourceId, fileName, content, embedding) VALUES (?, ?, ?, ?)", 
+                                     arguments: [source.id, finalFileName, text, embeddingData])
                     }
                     print("Indexed: \(fileURL.lastPathComponent) (\(text.count) chars)")
                 }
@@ -195,9 +198,9 @@ class KnowledgeManager {
     
     func search(query: String, limit: Int = 3) async -> String {
         do {
-            let chunks = try await DatabaseManager.shared.dbQueue.read { db in
+            // 1. Try Keyword Search (FTS5)
+            let keywordResults = try await DatabaseManager.shared.dbQueue.read { db in
                 let sanitizedQuery = "\"\(query.replacingOccurrences(of: "\"", with: ""))\""
-                
                 let rows = try Row.fetchAll(db, sql: """
                     SELECT fileName, content FROM knowledge_content 
                     WHERE knowledge_content MATCH ? 
@@ -206,17 +209,57 @@ class KnowledgeManager {
                 """, arguments: [sanitizedQuery, limit])
                 
                 return rows.map { row in
-                    let fileName: String = row["fileName"]
-                    let content: String = row["content"]
-                    // Truncate content for prompt context
-                    return "--- File: \(fileName) ---\n\(content.prefix(1000))..."
+                    (fileName: row["fileName"] as String, content: row["content"] as String)
                 }
             }
             
-            return chunks.joined(separator: "\n\n")
+            if !keywordResults.isEmpty {
+                 return keywordResults.map { "--- File: \($0.fileName) ---\n\($0.content.prefix(1000))..." }.joined(separator: "\n\n")
+            }
+            
+            // 2. Fallback to Semantic Search (Cosine Similarity)
+            print("[KnowledgeManager] Keyword search returned no results. Attempting semantic search...")
+            let queryEmbedding = try? await AIRouter.shared.generateEmbeddings(text: query.lowercased())
+            
+            if let qe = queryEmbedding {
+                let semanticResults = try await DatabaseManager.shared.dbQueue.read { db in
+                    let rows = try Row.fetchAll(db, sql: "SELECT fileName, content, embedding FROM knowledge_content")
+                    
+                    var scoredResults: [(String, String, Float)] = []
+                    for row in rows {
+                        if let data = row["embedding"] as? Data,
+                           let nodeEmbedding = try? JSONDecoder().decode([Float].self, from: data) {
+                            let score = cosineSimilarity(qe, nodeEmbedding)
+                            if score > 0.7 { // Similarity threshold
+                                scoredResults.append((row["fileName"], row["content"], score))
+                            }
+                        }
+                    }
+                    
+                    return semanticResultsSorted(scoredResults: scoredResults, limit: limit)
+                }
+                
+                if !semanticResults.isEmpty {
+                    return semanticResults.map { "--- File: \($0.0) [Semantic Match] ---\n\($0.1.prefix(1000))..." }.joined(separator: "\n\n")
+                }
+            }
+            
+            return ""
         } catch {
             print("Knowledge search failed: \(error)")
             return ""
         }
+    }
+    
+    private func semanticResultsSorted(scoredResults: [(String, String, Float)], limit: Int) -> [(String, String, Float)] {
+        return Array(scoredResults.sorted { $0.2 > $1.2 }.prefix(limit))
+    }
+    
+    private func cosineSimilarity(_ a: [Float], _ b: [Float]) -> Float {
+        guard a.count == b.count, !a.isEmpty else { return 0 }
+        let dotProduct = zip(a, b).map(*).reduce(0, +)
+        let magA = sqrt(a.map { $0 * $0 }.reduce(0, +))
+        let magB = sqrt(b.map { $0 * $0 }.reduce(0, +))
+        return dotProduct / (magA * magB)
     }
 }

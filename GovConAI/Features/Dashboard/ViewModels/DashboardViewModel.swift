@@ -9,6 +9,15 @@ class DashboardViewModel {
     var totalPipelineValue: Double = 0.0
     var weightedValue: Double = 0.0
     
+    var totalContracts: Int = 0
+    var totalEmployees: Int = 0
+    var openFindings: Int = 0
+    var activeProjects: Int = 0
+    
+    var revenueProjections: [RevenueProjection] = []
+    
+    private let forecastingService = ForecastingService()
+    
     var statusDistribution: [StatusCount] = []
     var agencyDistribution: [AgencyCount] = []
     
@@ -28,7 +37,7 @@ class DashboardViewModel {
         do {
             let dbQueue = DatabaseManager.shared.dbQueue
             
-             // 1. Core Stats
+             // 1. Opportunity Stats
             self.totalOpportunities = try await dbQueue.read { db in
                 try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM opportunity") ?? 0
             }
@@ -41,7 +50,24 @@ class DashboardViewModel {
                 try Double.fetchOne(db, sql: "SELECT SUM(value * pWin) FROM opportunity") ?? 0.0
             }
             
-            // 2. Status Distribution
+            // 2. Cross-Module Stats
+            self.totalContracts = try await dbQueue.read { db in
+                try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM contract") ?? 0
+            }
+            
+            self.totalEmployees = try await dbQueue.read { db in
+                try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM employee") ?? 0
+            }
+            
+            self.openFindings = try await dbQueue.read { db in
+                try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM auditFinding WHERE status = 'open'") ?? 0
+            }
+            
+            self.activeProjects = try await dbQueue.read { db in
+                try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM project WHERE status != 'completed'") ?? 0
+            }
+            
+            // 3. Status Distribution
             let statusRows = try await dbQueue.read { db in
                 try Row.fetchAll(db, sql: "SELECT status, COUNT(*) as count FROM opportunity GROUP BY status")
             }
@@ -49,7 +75,7 @@ class DashboardViewModel {
                 StatusCount(status: row["status"], count: row["count"])
             }
             
-            // 3. Agency Distribution
+            // 4. Agency Distribution
             let agencyRows = try await dbQueue.read { db in
                 try Row.fetchAll(db, sql: "SELECT agency, COUNT(*) as count FROM opportunity GROUP BY agency ORDER BY count DESC LIMIT 5")
             }
@@ -57,8 +83,10 @@ class DashboardViewModel {
                 AgencyCount(agency: row["agency"], count: row["count"])
             }
             
+            self.revenueProjections = try await forecastingService.generate12MonthProjection()
+            
             // If empty, add mock data for demonstration
-            if totalOpportunities == 0 {
+            if totalOpportunities == 0 && totalContracts == 0 {
                 setupMockData()
             }
             
@@ -71,6 +99,11 @@ class DashboardViewModel {
         totalOpportunities = 142
         totalPipelineValue = 45000000.0
         weightedValue = 12500000.0
+        
+        totalContracts = 12
+        totalEmployees = 24
+        openFindings = 3
+        activeProjects = 8
         
         statusDistribution = [
             StatusCount(status: "New", count: 45),

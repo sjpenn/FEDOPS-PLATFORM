@@ -8,7 +8,8 @@ class AuthService {
     
     private let defaults = UserDefaults.standard
     
-    struct UserProfile: Codable {
+    struct UserProfile: Codable, Identifiable {
+        let id: UUID
         let name: String
         let email: String
         let role: String
@@ -28,6 +29,7 @@ class AuthService {
         try await Task.sleep(nanoseconds: 1_000_000_000)
         
         let profile = UserProfile(
+            id: UUID(),
             name: name,
             email: email,
             role: role,

@@ -339,6 +339,635 @@ final class DatabaseManager: Sendable {
             }
         }
         
+        // v36: Decision Support
+        migrator.registerMigration("v36_decisionSupport") { db in
+            try db.create(table: "employee_skills") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("employeeId", .integer).notNull().references("employee", onDelete: .cascade)
+                t.column("skill", .text).notNull()
+            }
+            
+            try db.create(table: "cmmc_requirement") { t in
+                t.column("id", .text).primaryKey()
+                t.column("domain", .text).notNull()
+                t.column("title", .text).notNull()
+                t.column("level", .integer).notNull()
+                t.column("status", .text).notNull()
+            }
+        }
+        
+        // v37: Knowledge Embeddings
+        migrator.registerMigration("v37_knowledgeEmbeddings") { db in
+            try db.execute(sql: "ALTER TABLE knowledge_content ADD COLUMN embedding BLOB")
+        }
+        
+        // v38: Task Collaboration
+        migrator.registerMigration("v38_taskCollaboration") { db in
+            try db.execute(sql: "ALTER TABLE project_task ADD COLUMN isAIRecommended BOOLEAN NOT NULL DEFAULT 0")
+            
+            try db.create(table: "task_comment") { t in
+                t.column("id", .text).primaryKey()
+                t.column("taskId", .text).notNull().references("project_task", onDelete: .cascade)
+                t.column("authorId", .text).notNull().references("employee", onDelete: .cascade)
+                t.column("content", .text).notNull()
+                t.column("timestamp", .datetime).notNull()
+            }
+        }
+        
+        // v39: Task Traceability
+        migrator.registerMigration("v39_taskTraceability") { db in
+            try db.execute(sql: "ALTER TABLE project_task ADD COLUMN sourceDocumentId TEXT")
+            try db.execute(sql: "ALTER TABLE project_task ADD COLUMN sourcePageNumber INTEGER")
+        }
+        
+        // v40: Finance & Compliance
+        migrator.registerMigration("v40_financeCompliance") { db in
+            try db.create(table: "indirect_pool") { t in
+                t.column("id", .text).primaryKey()
+                t.column("name", .text).notNull()
+                t.column("type", .text).notNull() // fringe, overhead, ga
+                t.column("rate", .double).notNull()
+                t.column("fiscalYear", .integer).notNull()
+                t.column("isActive", .boolean).notNull().defaults(to: true)
+            }
+            
+            try db.create(table: "finance_audit_log") { t in
+                t.column("id", .text).primaryKey()
+                t.column("action", .text).notNull()
+                t.column("entityType", .text).notNull()
+                t.column("entityId", .text).notNull()
+                t.column("previousValue", .text)
+                t.column("newValue", .text)
+                t.column("timestamp", .datetime).notNull()
+                t.column("authorId", .text)
+            }
+        }
+        
+        // v41: AI Insights
+        migrator.registerMigration("v41_aiInsights") { db in
+            try db.create(table: "insight_alert") { t in
+                t.column("id", .text).primaryKey()
+                t.column("type", .text).notNull() // variance, trend, utilization
+                t.column("severity", .text).notNull() // critical, warning, optimization
+                t.column("title", .text).notNull()
+                t.column("message", .text).notNull()
+                t.column("suggestedAction", .text)
+                t.column("projectId", .text).references("project", onDelete: .cascade)
+                t.column("isDismissed", .boolean).notNull().defaults(to: false)
+                t.column("timestamp", .datetime).notNull()
+            }
+            
+            try db.create(table: "executive_summary") { t in
+                t.column("id", .text).primaryKey()
+                t.column("title", .text).notNull()
+                t.column("content", .text).notNull() // The White Paper narrative
+                t.column("type", .text).notNull() // manual, periodic
+                t.column("timestamp", .datetime).notNull()
+                t.column("portfolioHealthSnapshot", .text) // JSON blob of metrics
+            }
+        }
+        
+        // v42: Partner Intelligence
+        migrator.registerMigration("v42_partnerIntelligence") { db in
+            try db.create(table: "partner_entity") { t in
+                t.column("id", .text).primaryKey()
+                t.column("uei", .text).unique().notNull()
+                t.column("cageCode", .text)
+                t.column("legalName", .text).notNull()
+                t.column("dbaName", .text)
+                t.column("address", .text)
+                t.column("socioEconomicStatus", .text) // JSON or comma-separated
+                t.column("naicsCodes", .text) // JSON or comma-separated
+                t.column("teamingScore", .double).notNull().defaults(to: 0.0)
+                t.column("manualRank", .integer).notNull().defaults(to: 0)
+                t.column("lastSamUpdate", .datetime)
+                t.column("hasExclusions", .boolean).notNull().defaults(to: false)
+                t.column("reputationSummary", .text)
+            }
+            
+            try db.create(table: "contract_award") { t in
+                t.column("id", .text).primaryKey()
+                t.column("piid", .text).notNull()
+                t.column("partnerId", .text).notNull().references("partner_entity", onDelete: .cascade)
+                t.column("agency", .text).notNull()
+                t.column("totalValue", .double).notNull()
+                t.column("obligatedAmount", .double).notNull()
+                t.column("awardDate", .datetime).notNull()
+                t.column("completionDate", .datetime)
+                t.column("role", .text).notNull() // Prime, Sub
+                t.column("linkedPrimePiid", .text)
+            }
+            
+            try db.create(table: "partner_relationship") { t in
+                t.column("id", .text).primaryKey()
+                t.column("fromId", .text).notNull().references("partner_entity", onDelete: .cascade)
+                t.column("toId", .text).notNull().references("partner_entity", onDelete: .cascade)
+                t.column("relationshipType", .text).notNull() // Prime-Sub, JV, Parent-Child
+                t.column("sharedAwardsCount", .integer).notNull().defaults(to: 1)
+            }
+        }
+        
+        // v43: Proposal Automation
+        migrator.registerMigration("v43_proposalAutomation") { db in
+            try db.create(table: "compliance_row") { t in
+                t.column("id", .text).primaryKey()
+                t.column("opportunityId", .text).notNull().references("opportunity", onDelete: .cascade)
+                t.column("section", .text).notNull() // Section L, Section M
+                t.column("requirementNumber", .text)
+                t.column("requirementText", .text).notNull()
+                t.column("status", .text).notNull().defaults(to: "Pending")
+                t.column("assignedToId", .text)
+                t.column("sourceDocumentId", .text)
+                t.column("sourcePageNumber", .integer)
+            }
+            
+            try db.create(table: "proposal_draft") { t in
+                t.column("id", .text).primaryKey()
+                t.column("opportunityId", .text).notNull().references("opportunity", onDelete: .cascade)
+                t.column("sectionTitle", .text).notNull()
+                t.column("content", .text).notNull()
+                t.column("version", .integer).notNull().defaults(to: 1)
+                t.column("lastModified", .datetime).notNull()
+                t.column("isShipleyCompliant", .boolean).notNull().defaults(to: false)
+            }
+            
+            try db.create(table: "past_performance") { t in
+                t.column("id", .text).primaryKey()
+                t.column("title", .text).notNull()
+                t.column("customer", .text).notNull()
+                t.column("summary", .text).notNull()
+                t.column("technicalChallenges", .text)
+                t.column("valueUSD", .double)
+                t.column("completionDate", .datetime)
+                t.column("tags", .text) // Comma-separated
+            }
+        }
+        
+        // v44: Red Team Feedback
+        migrator.registerMigration("v44_redTeamFeedback") { db in
+            try db.create(table: "red_team_report") { t in
+                t.column("id", .text).primaryKey()
+                t.column("draftId", .text).notNull().references("proposal_draft", onDelete: .cascade)
+                t.column("colorRating", .text).notNull() // Blue, Green, Yellow, Red
+                t.column("overallScore", .integer).notNull()
+                t.column("summary", .text).notNull()
+                t.column("createdAt", .datetime).notNull()
+            }
+            
+            try db.create(table: "evaluator_finding") { t in
+                t.column("id", .text).primaryKey()
+                t.column("reportId", .text).notNull().references("red_team_report", onDelete: .cascade)
+                t.column("type", .text).notNull() // Strength, Weakness, Deficiency, ComplianceGap
+                t.column("text", .text).notNull()
+                t.column("improvementPrompt", .text)
+                t.column("isResolved", .boolean).notNull().defaults(to: false)
+            }
+        }
+        
+        // v45: Enterprise Core
+        migrator.registerMigration("v45_enterpriseCore") { db in
+            try db.create(table: "workspace_registry") { t in
+                t.column("id", .text).primaryKey()
+                t.column("name", .text).notNull()
+                t.column("localPath", .text).notNull()
+                t.column("cloudUrl", .text)
+                t.column("type", .text).notNull() // Local, iCloud, GoogleDrive
+                t.column("createdAt", .datetime).notNull()
+                t.column("lastSyncedAt", .datetime)
+            }
+            
+            try db.create(table: "local_user_settings") { t in
+                t.column("id", .text).primaryKey()
+                t.column("currentWorkspaceId", .text).references("workspace_registry")
+                t.column("defaultRole", .text).notNull().defaults(to: "Admin")
+            }
+        }
+        
+        // v46: BI & Monitoring
+        migrator.registerMigration("v46_biAndMonitoring") { db in
+            try db.create(table: "monitoring_target") { t in
+                t.column("id", .text).primaryKey()
+                t.column("opportunityId", .text).notNull().references("opportunity", onDelete: .cascade)
+                t.column("sourceUrl", .text).notNull()
+                t.column("lastEtage", .text)
+                t.column("lastContentHash", .text)
+                t.column("isActive", .boolean).notNull().defaults(to: true)
+                t.column("lastCheckedAt", .datetime)
+            }
+            
+            try db.create(table: "capture_snapshot") { t in
+                t.column("id", .text).primaryKey()
+                t.column("timestamp", .datetime).notNull()
+                t.column("totalOpportunities", .integer).notNull()
+                t.column("totalValue", .double).notNull()
+                t.column("avgPWin", .double).notNull()
+                t.column("winRatio", .double).notNull()
+            }
+        }
+        
+        // v24: Proposal Module
+        migrator.registerMigration("v24_createProposals") { db in
+            try db.create(table: "proposal") { t in
+                t.primaryKey("id", .text)
+                t.column("opportunityId", .text).notNull().references("opportunity", onDelete: .cascade)
+                t.column("title", .text).notNull()
+                t.column("status", .text).notNull().defaults(to: "draft")
+                t.column("dueDate", .datetime)
+                t.column("assignedTo", .text)
+                t.column("createdAt", .datetime).notNull()
+                t.column("updatedAt", .datetime).notNull()
+            }
+            
+            try db.create(table: "proposal_requirement") { t in
+                t.primaryKey("id", .text)
+                t.column("proposalId", .text).notNull().references("proposal", onDelete: .cascade)
+                t.column("section", .text).notNull()
+                t.column("text", .text).notNull()
+                t.column("complianceStatus", .text).notNull().defaults(to: "pending")
+                t.column("assignedWriter", .text)
+                t.column("notes", .text)
+            }
+            
+            try db.create(table: "proposal_content") { t in
+                t.primaryKey("id", .text)
+                t.column("proposalId", .text).notNull().references("proposal", onDelete: .cascade)
+                t.column("sectionId", .text).notNull()
+                t.column("content", .text).notNull()
+                t.column("author", .text)
+                t.column("lastModified", .datetime).notNull()
+            }
+        }
+        
+        // v25: ContractOS Module
+        migrator.registerMigration("v25_createContractOS") { db in
+            try db.create(table: "contractCLIN") { t in
+                t.primaryKey("id", .text)
+                t.column("contractId", .text).notNull().references("contract", onDelete: .cascade)
+                t.column("clinNumber", .text).notNull()
+                t.column("description", .text).notNull()
+                t.column("fundedAmount", .double).notNull().defaults(to: 0)
+                t.column("obligatedAmount", .double).notNull().defaults(to: 0)
+                t.column("spentAmount", .double).notNull().defaults(to: 0)
+                t.column("laborCategory", .text)
+            }
+            
+            try db.create(table: "contractModification") { t in
+                t.primaryKey("id", .text)
+                t.column("contractId", .text).notNull().references("contract", onDelete: .cascade)
+                t.column("modNumber", .text).notNull()
+                t.column("type", .text).notNull()
+                t.column("description", .text).notNull()
+                t.column("amount", .double)
+                t.column("effectiveDate", .datetime).notNull()
+                t.column("signedDate", .datetime)
+            }
+        }
+        
+        // v26: ProjectHub Module
+        migrator.registerMigration("v26_createProjectHub") { db in
+            try db.create(table: "project") { t in
+                t.primaryKey("id", .text)
+                t.column("contractId", .text).references("contract", onDelete: .setNull)
+                t.column("name", .text).notNull()
+                t.column("description", .text)
+                t.column("status", .text).notNull().defaults(to: "planning")
+                t.column("startDate", .datetime)
+                t.column("endDate", .datetime)
+                t.column("managerId", .text)
+            }
+            
+            try db.create(table: "projectTask") { t in
+                t.primaryKey("id", .text)
+                t.column("projectId", .text).notNull().references("project", onDelete: .cascade)
+                t.column("title", .text).notNull()
+                t.column("description", .text)
+                t.column("assigneeId", .text)
+                t.column("clinId", .text).references("contractCLIN", onDelete: .setNull)
+                t.column("status", .text).notNull().defaults(to: "todo")
+                t.column("priority", .integer).notNull().defaults(to: 2)
+                t.column("dueDate", .datetime)
+                t.column("estimatedHours", .double)
+                t.column("actualHours", .double)
+            }
+            
+            try db.create(table: "milestone") { t in
+                t.primaryKey("id", .text)
+                t.column("projectId", .text).notNull().references("project", onDelete: .cascade)
+                t.column("title", .text).notNull()
+                t.column("dueDate", .datetime).notNull()
+                t.column("completedDate", .datetime)
+                t.column("isContractual", .boolean).notNull().defaults(to: false)
+            }
+        }
+        
+        // v27: FinanceCore Module
+        migrator.registerMigration("v27_createFinanceCore") { db in
+            try db.create(table: "invoice") { t in
+                t.primaryKey("id", .text)
+                t.column("contractId", .text).notNull().references("contract", onDelete: .cascade)
+                t.column("invoiceNumber", .text).notNull()
+                t.column("date", .datetime).notNull()
+                t.column("amount", .double).notNull()
+                t.column("status", .text).notNull().defaults(to: "draft")
+                t.column("submittedDate", .datetime)
+                t.column("paidDate", .datetime)
+                t.column("notes", .text)
+            }
+            
+            try db.create(table: "expense") { t in
+                t.primaryKey("id", .text)
+                t.column("projectId", .text).references("project", onDelete: .setNull)
+                t.column("clinId", .text).references("contractCLIN", onDelete: .setNull)
+                t.column("category", .text).notNull()
+                t.column("description", .text).notNull()
+                t.column("amount", .double).notNull()
+                t.column("date", .datetime).notNull()
+                t.column("receiptPath", .text)
+                t.column("isReimbursable", .boolean).notNull().defaults(to: false)
+                t.column("approvedBy", .text)
+            }
+            
+            try db.create(table: "budget") { t in
+                t.primaryKey("id", .text)
+                t.column("contractId", .text).references("contract", onDelete: .setNull)
+                t.column("projectId", .text).references("project", onDelete: .setNull)
+                t.column("name", .text).notNull()
+                t.column("totalAmount", .double).notNull()
+                t.column("spentAmount", .double).notNull().defaults(to: 0)
+                t.column("period", .text).notNull()
+            }
+        }
+        
+        // v28: PeopleFirst Module
+        migrator.registerMigration("v28_createPeopleFirst") { db in
+            try db.create(table: "employee") { t in
+                t.primaryKey("id", .text)
+                t.column("name", .text).notNull()
+                t.column("email", .text).notNull()
+                t.column("role", .text).notNull()
+                t.column("laborCategory", .text)
+                t.column("directRate", .double)
+                t.column("status", .text).notNull().defaults(to: "active")
+                t.column("hireDate", .datetime)
+                t.column("clearanceLevel", .text)
+            }
+            
+            try db.create(table: "timeEntry") { t in
+                t.primaryKey("id", .text)
+                t.column("employeeId", .text).notNull().references("employee", onDelete: .cascade)
+                t.column("projectId", .text).notNull().references("project", onDelete: .cascade)
+                t.column("clinId", .text).references("contractCLIN", onDelete: .setNull)
+                t.column("taskId", .text).references("projectTask", onDelete: .setNull)
+                t.column("hours", .double).notNull()
+                t.column("date", .datetime).notNull()
+                t.column("description", .text)
+                t.column("isApproved", .boolean).notNull().defaults(to: false)
+                t.column("approvedBy", .text)
+            }
+        }
+        
+        // v29: ComplianceGuard Module
+        migrator.registerMigration("v29_createComplianceGuard") { db in
+            try db.create(table: "complianceAudit") { t in
+                t.primaryKey("id", .text)
+                t.column("contractId", .text).references("contract", onDelete: .setNull)
+                t.column("type", .text).notNull()
+                t.column("name", .text).notNull()
+                t.column("scheduledDate", .datetime).notNull()
+                t.column("completedDate", .datetime)
+                t.column("status", .text).notNull().defaults(to: "scheduled")
+                t.column("auditor", .text)
+                t.column("notes", .text)
+            }
+            
+            try db.create(table: "auditFinding") { t in
+                t.primaryKey("id", .text)
+                t.column("auditId", .text).notNull().references("complianceAudit", onDelete: .cascade)
+                t.column("severity", .text).notNull()
+                t.column("description", .text).notNull()
+                t.column("recommendation", .text)
+                t.column("responsibleParty", .text)
+                t.column("dueDate", .datetime)
+                t.column("resolvedDate", .datetime)
+                t.column("status", .text).notNull().defaults(to: "open")
+            }
+        }
+        
+        // v30: CommCenter Module
+        migrator.registerMigration("v30_createCommCenter") { db in
+            try db.create(table: "channel") { t in
+                t.primaryKey("id", .text)
+                t.column("name", .text).notNull()
+                t.column("type", .text).notNull().defaults(to: "general")
+                t.column("projectId", .text).references("project", onDelete: .setNull)
+                t.column("createdAt", .datetime).notNull()
+            }
+            
+            try db.create(table: "chatMessage") { t in
+                t.primaryKey("id", .text)
+                t.column("channelId", .text).notNull().references("channel", onDelete: .cascade)
+                t.column("senderId", .text).notNull()
+                t.column("content", .text).notNull()
+                t.column("timestamp", .datetime).notNull()
+                t.column("isAIGenerated", .boolean).notNull().defaults(to: false)
+                t.column("attachmentPath", .text)
+                t.column("replyToId", .text)
+            }
+        }
+        
+        // v31: MarketingOS Module
+        migrator.registerMigration("v31_createMarketingOS") { db in
+            try db.create(table: "campaign") { t in
+                t.primaryKey("id", .text)
+                t.column("name", .text).notNull()
+                t.column("targetAgency", .text)
+                t.column("naicsCode", .text)
+                t.column("status", .text).notNull().defaults(to: "planning")
+                t.column("startDate", .datetime)
+                t.column("endDate", .datetime)
+                t.column("budget", .double)
+                t.column("notes", .text)
+            }
+            
+            try db.create(table: "lead") { t in
+                t.primaryKey("id", .text)
+                t.column("campaignId", .text).references("campaign", onDelete: .setNull)
+                t.column("contactName", .text).notNull()
+                t.column("organization", .text).notNull()
+                t.column("title", .text)
+                t.column("email", .text)
+                t.column("phone", .text)
+                t.column("status", .text).notNull().defaults(to: "new")
+                t.column("source", .text)
+                t.column("notes", .text)
+                t.column("lastContactDate", .datetime)
+            }
+        }
+        
+        // v32: AssetTracker Module
+        migrator.registerMigration("v32_createAssetTracker") { db in
+            try db.create(table: "asset") { t in
+                t.primaryKey("id", .text)
+                t.column("name", .text).notNull()
+                t.column("serialNumber", .text)
+                t.column("category", .text).notNull()
+                t.column("assignedTo", .text).references("employee", onDelete: .setNull)
+                t.column("projectId", .text).references("project", onDelete: .setNull)
+                t.column("purchaseDate", .datetime)
+                t.column("purchaseCost", .double)
+                t.column("warrantyExpiration", .datetime)
+                t.column("status", .text).notNull().defaults(to: "available")
+                t.column("location", .text)
+                t.column("isGFE", .boolean).notNull().defaults(to: false)
+            }
+            
+            try db.create(table: "maintenanceRecord") { t in
+                t.primaryKey("id", .text)
+                t.column("assetId", .text).notNull().references("asset", onDelete: .cascade)
+                t.column("date", .datetime).notNull()
+                t.column("type", .text).notNull()
+                t.column("description", .text).notNull()
+                t.column("cost", .double)
+                t.column("performedBy", .text)
+                t.column("nextScheduled", .datetime)
+            }
+        }
+        
+        // v33: InsightEngine Module
+        migrator.registerMigration("v33_createInsightEngine") { db in
+            try db.create(table: "aiInsight") { t in
+                t.primaryKey("id", .text)
+                t.column("type", .text).notNull()
+                t.column("title", .text).notNull()
+                t.column("summary", .text).notNull()
+                t.column("detail", .text)
+                t.column("confidence", .double).notNull()
+                t.column("sourceModule", .text).notNull()
+                t.column("relatedId", .text)
+                t.column("createdAt", .datetime).notNull()
+                t.column("isRead", .boolean).notNull().defaults(to: false)
+                t.column("isDismissed", .boolean).notNull().defaults(to: false)
+            }
+            
+            try db.create(table: "report") { t in
+                t.primaryKey("id", .text)
+                t.column("name", .text).notNull()
+                t.column("type", .text).notNull()
+                t.column("generatedAt", .datetime).notNull()
+                t.column("period", .text)
+                t.column("content", .text).notNull()
+                t.column("exportPath", .text)
+            }
+        }
+        
+        migrator.registerMigration("v34_createPricingStrategy") { db in
+            try db.create(table: "pricingProfile") { t in
+                t.primaryKey("id", .text)
+                t.column("opportunityId", .text)
+                t.column("name", .text).notNull()
+                t.column("region", .text).notNull()
+                t.column("contractVehicle", .text).notNull()
+                t.column("schedule", .text)
+                t.column("createdDate", .datetime).notNull()
+                t.column("lastUpdated", .datetime).notNull()
+            }
+            
+            try db.create(table: "laborRate") { t in
+                t.primaryKey("id", .text)
+                t.column("profileId", .text).notNull().references("pricingProfile", onDelete: .cascade)
+                t.column("laborCategory", .text).notNull()
+                t.column("experienceLevel", .text).notNull()
+                t.column("educationLevel", .text).notNull()
+                t.column("minExperienceYears", .integer).notNull()
+                t.column("baseRate", .double).notNull()
+                t.column("source", .text).notNull()
+                t.column("sourceYear", .integer).notNull()
+                t.column("location", .text).notNull()
+                t.column("isWDRate", .boolean).notNull()
+            }
+            
+            try db.create(table: "pricingScenario") { t in
+                t.primaryKey("id", .text)
+                t.column("profileId", .text).notNull().references("pricingProfile", onDelete: .cascade)
+                t.column("name", .text).notNull()
+                t.column("description", .text)
+                t.column("fringeRate", .double).notNull()
+                t.column("overheadRate", .double).notNull()
+                t.column("gaRate", .double).notNull()
+                t.column("feeRate", .double).notNull()
+                t.column("escalationRate", .double).notNull()
+                t.column("isSelected", .boolean).notNull().defaults(to: false)
+            }
+            
+            try db.create(table: "pricingLineItem") { t in
+                t.primaryKey("id", .text)
+                t.column("scenarioId", .text).notNull().references("pricingScenario", onDelete: .cascade)
+                t.column("laborRateId", .text).references("laborRate", onDelete: .setNull)
+                t.column("clin", .text).notNull()
+                t.column("year", .integer).notNull()
+                t.column("customLaborCategory", .text)
+                t.column("hours", .double).notNull()
+                t.column("baseRateOverride", .double)
+            }
+        }
+        
+        migrator.registerMigration("v35_createContractIntelligence") { db in
+            try db.create(table: "ingestedDocument") { t in
+                t.primaryKey("id", .text)
+                t.column("contractId", .text)
+                t.column("fileName", .text).notNull()
+                t.column("fileType", .text).notNull()
+                t.column("uploadDate", .date).notNull()
+                t.column("status", .text).notNull()
+                t.column("extractedText", .text)
+            }
+            try db.create(table: "extractedClause") { t in
+                t.primaryKey("id", .text)
+                t.column("documentId", .text).references("ingestedDocument", onDelete: .cascade)
+                t.column("code", .text).notNull()
+                t.column("title", .text).notNull()
+                t.column("text", .text).notNull()
+                t.column("actionRequired", .boolean).notNull()
+            }
+            try db.create(table: "extractedDeliverable") { t in
+                t.primaryKey("id", .text)
+                t.column("documentId", .text).references("ingestedDocument", onDelete: .cascade)
+                t.column("title", .text).notNull()
+                t.column("description", .text)
+                t.column("dueDate", .date)
+                t.column("frequency", .text)
+            }
+            try db.create(table: "fundingTransaction") { t in
+                t.primaryKey("id", .text)
+                t.column("documentId", .text).references("ingestedDocument", onDelete: .cascade)
+                t.column("modNumber", .text)
+                t.column("clinNumber", .text)
+                t.column("amount", .double).notNull()
+                t.column("transactionDate", .date)
+                t.column("type", .text).notNull()
+            }
+        }
+        
+        migrator.registerMigration("v36_decisionSupport") { db in
+            // 1. Add skills to employee
+            try db.alter(table: "employee") { t in
+                t.add(column: "skills", .text).defaults(to: "[]") // JSON Array
+            }
+            
+            // 2. CMMC Requirements Table
+            try db.create(table: "cmmcRequirement") { t in
+                t.primaryKey("id", .text)
+                t.column("domain", .text).notNull()
+                t.column("practiceId", .text).notNull() // e.g., AC.L1-3.1.1
+                t.column("title", .text).notNull()
+                t.column("description", .text).notNull()
+                t.column("level", .integer).notNull()
+                t.column("status", .text).notNull().defaults(to: "non_compliant")
+                t.column("notes", .text)
+                t.column("lastAssessed", .datetime)
+            }
+        }
+        
         return migrator
     }
     

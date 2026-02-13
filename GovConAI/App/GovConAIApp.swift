@@ -8,8 +8,10 @@ struct GovConAIApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .preferredColorScheme(.dark)
                 .task {
+                    try? await WorkspaceManager.shared.initialize()
+                    await SolicitationMonitor.shared.startMonitoring()
+                    await NotificationManager.shared.requestPermission()
                     // Pre-warm local AI if needed (e.g. Ollama health check)
                     // await MLXService.shared.prewarm() - Removed in favor of Ollama-only architecture
                 }

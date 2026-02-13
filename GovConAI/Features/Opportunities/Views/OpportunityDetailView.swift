@@ -154,6 +154,13 @@ struct OpportunityDetailView: View {
     @State private var isLocalModelReady: Bool = false
     @State private var evidenceResults: [EvidenceDiscoveryService.EvidenceResult] = []
     @State private var isSearchingEvidence: Bool = false
+    @State private var teamingMatches: [TeamingPartner] = []
+    @State private var isSearchingTeaming: Bool = false
+    @State private var isShowingTeaming: Bool = false
+    @State private var isShowingShredder: Bool = false
+    @State private var isExportingPPTX = false
+    
+    private let teamingService = TeamingService()
 
     @ViewBuilder
     private var detailContent: some View {
@@ -207,6 +214,89 @@ struct OpportunityDetailView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(isSearchingEvidence)
+                        
+                        Button(action: { findTeaming() }) {
+                            Label(isSearchingTeaming ? "Matching..." : "Teaming Matchmaker", systemImage: "person.2.badge.gearshape")
+                                .frame(maxWidth: .infinity)
+                                .padding()
+                                .background(Theme.Colors.surface)
+                                .foregroundColor(.blue)
+                                .cornerRadius(8)
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.blue.opacity(0.3), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isSearchingTeaming)
+                        .popover(isPresented: $isShowingTeaming) {
+                            TeamingMatchView(matches: teamingMatches)
+                        }
+                        
+                        NavigationLink {
+                            ComplianceMatrixView(opportunityId: opportunity.id)
+                        } label: {
+                            Label("Compliance Matrix", systemImage: "tablecells.fill")
+                                .frame(maxWidth: .infinity)
+                                .padding()
+                                .background(Theme.Colors.surface)
+                                .foregroundColor(.orange)
+                                .cornerRadius(8)
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.orange.opacity(0.3), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+
+                        NavigationLink {
+                            ProposalEditorView(opportunityId: opportunity.id, initialRequirement: nil)
+                        } label: {
+                            Label("Proposal Draftsman", systemImage: "pencil.and.outline")
+                                .frame(maxWidth: .infinity)
+                                .padding()
+                                .background(Theme.Colors.surface)
+                                .foregroundColor(.purple)
+                                .cornerRadius(8)
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.purple.opacity(0.3), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    
+                    HStack(spacing: 16) {
+                        Button(action: { exportPPTX() }) {
+                            Label(isExportingPPTX ? "Generating Deck..." : "Export Briefing Deck (PPT)", systemImage: "presentation")
+                                .frame(maxWidth: .infinity)
+                                .padding()
+                                .background(Theme.Colors.surface)
+                                .foregroundColor(.blue)
+                                .cornerRadius(8)
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.blue.opacity(0.3), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isExportingPPTX)
+
+                        Button(action: { exportReport() }) {
+                            Label(isExporting ? "Exporting..." : "Export Strategic Brief", systemImage: "doc.badge.arrow.up")
+                                .frame(maxWidth: .infinity)
+                                .padding()
+                                .background(Theme.Colors.surface)
+                                .foregroundColor(.orange)
+                                .cornerRadius(8)
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.orange.opacity(0.3), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isExporting)
+                    }
+                    
+                    HStack(spacing: 16) {
+                        Button(action: { isShowingShredder = true }) {
+                            Label("Shred Document", systemImage: "doc.text.magnifyingglass")
+                                .frame(maxWidth: .infinity)
+                                .padding()
+                                .background(Theme.Colors.surface)
+                                .foregroundColor(.purple)
+                                .cornerRadius(8)
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.purple.opacity(0.3), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .sheet(isPresented: $isShowingShredder) {
+                            ContractShredderView(opportunity: opportunity)
+                        }
                     }
                     
                     if !evidenceResults.isEmpty {
@@ -261,6 +351,63 @@ struct OpportunityDetailView: View {
         }
     }
 
+    @State private var isExporting = false
+
+    private func exportReport() {
+        isExporting = true
+        Task {
+            do {
+                let data = try await UnifiedReportBuilder.shared.buildProposalStrategyReport(opportunityId: opportunity.id)
+                let exports = try await ReportExportService.generateIntegratedReport(data: data)
+                
+                await MainActor.run {
+                    self.isExporting = false
+                    // Programmatically open the share sheet for the PDF
+                    let picker = NSSharingServicePicker(items: [exports.pdf, exports.docx])
+                    if let window = NSApp.keyWindow, let view = window.contentView {
+                        picker.show(relativeTo: .zero, of: view, preferredEdge: .minY)
+                    }
+                }
+            } catch {
+                print("Export failed: \(error)")
+                await MainActor.run { self.isExporting = false }
+            }
+        }
+    }
+
+    private func exportPPTX() {
+        isExportingPPTX = true
+        Task {
+            do {
+                let url = try await PPTXExportService.shared.generateBriefingDeck(opportunity: opportunity)
+                await MainActor.run {
+                    self.isExportingPPTX = false
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                }
+            } catch {
+                print("PPTX Export failed: \(error)")
+                self.isExportingPPTX = false
+            }
+        }
+    }
+    
+    private func findTeaming() {
+        isSearchingTeaming = true
+        Task {
+            do {
+                let matches = try await teamingService.findTeamingMatches(for: opportunity, rfpRequirements: [])
+                await MainActor.run {
+                    self.teamingMatches = matches
+                    self.isSearchingTeaming = false
+                    self.isShowingTeaming = true
+                }
+            } catch {
+                print("Teaming match failed: \(error)")
+                await MainActor.run { self.isSearchingTeaming = false }
+            }
+        }
+    }
+
     @MainActor
     private func checkModelStatus() {
         Task { @MainActor in
@@ -302,6 +449,14 @@ struct AttachmentRow: View {
                 ProgressView()
                     .scaleEffect(0.7)
             } else if let url = localUrl {
+                // Assuming `onShred` and `isShredding` are defined elsewhere in this struct or its parent context
+                // For now, commenting out to avoid compilation errors if they are not.
+                // Button(action: onShred) {
+                //     Label("Contract Shredder", systemImage: "scissors")
+                // }
+                // .buttonStyle(.bordered)
+                // .disabled(isShredding)
+
                 // View Button
                 Button(action: { onView(url) }) {
                     Label("View", systemImage: "eye")

@@ -7,18 +7,49 @@ struct ContentView: View {
     // Inject ViewModel
     @State private var oppViewModel = OpportunityListViewModel()
     
+    @State private var columnVisibility = NavigationSplitViewVisibility.all
+    @State private var isShowingWorkspaceSwitcher = false
+    @ObservedObject private var workspaceManager = WorkspaceManager.shared
+    
     var body: some View {
         if !session.isOnboardingCompleted {
             OnboardingContainerView()
                 .transition(.opacity)
         } else {
-            NavigationSplitView {
+            NavigationSplitView(columnVisibility: $columnVisibility) {
             List(selection: $selection) {
-                Section("Insights") {
+                // Workspace Header
+                Button(action: { isShowingWorkspaceSwitcher = true }) {
+                    HStack {
+                        Image(systemName: "building.2.fill")
+                        VStack(alignment: .leading) {
+                            Text(workspaceManager.activeWorkspace?.name ?? "Personal Workspace")
+                                .font(.headline)
+                            Text(workspaceManager.activeWorkspace?.type.rawValue ?? "Local")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption)
+                    }
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, 8)
+                .popover(isPresented: $isShowingWorkspaceSwitcher, arrowEdge: .trailing) {
+                    WorkspaceSwitcher()
+                }
+                
+                Divider()
+                
+                Section("Analysis") {
                     NavigationLink(value: "dashboard") {
                         Label("Dashboard", systemImage: "square.grid.2x2.fill")
                     }
-                    NavigationLink(value: "pipeline") {
+                    NavigationLink(value: "insight_bi") {
+                        Label("Insight Dashboard", systemImage: "chart.xyaxis.line")
+                    }
+                    NavigationLink(value: "financials") {
                         Label("Pipeline", systemImage: "chart.bar.doc.horizontal.fill")
                     }
                 }
@@ -28,8 +59,17 @@ struct ContentView: View {
                         Label("Inbox", systemImage: "tray.full.fill")
                             .badge(IngestionManager.shared.items.count)
                     }
+                }
+                
+                Section("Strategic") {
+                    NavigationLink(value: "proposals") {
+                        Label("Proposal Workspace", systemImage: "pencil.and.outline")
+                    }
+                    NavigationLink(value: "teaming") {
+                        Label("Teaming Portal", systemImage: "person.3.fill")
+                    }
                     NavigationLink(value: "opportunities") {
-                        Label("Opportunities", systemImage: "magnifyingglass")
+                        Label("Opportunities", systemImage: "target")
                     }
                 }
                 
@@ -39,6 +79,18 @@ struct ContentView: View {
                     }
                     NavigationLink(value: "market_research") {
                         Label("Market Research", systemImage: "chart.bar.xaxis")
+                    }
+                }
+                
+                Section("Corporate") {
+                    NavigationLink(value: "insights") {
+                        Label("AI Insight Center", systemImage: "sparkles")
+                    }
+                    NavigationLink(value: "portfolio") {
+                        Label("Portfolio Health", systemImage: "chart.pie.fill")
+                    }
+                    NavigationLink(value: "gallery") {
+                        Label("Report Gallery", systemImage: "doc.on.doc.fill")
                     }
                 }
                 
@@ -55,10 +107,16 @@ struct ContentView: View {
                 switch selection {
                 case "dashboard":
                     DashboardView()
-                case "inbox":
+                case "insight_bi":
+                    InsightBIView()
+                case "financials":
                     InboxView()
                 case "opportunities":
                     OpportunityFeedView(viewModel: oppViewModel)
+                case "teaming":
+                    TeamingPortalView()
+                case "proposals":
+                    ProposalEditorView(opportunityId: UUID(), initialRequirement: nil) // Global workspace
                 case "entities":
                     EntityListView()
                 case "market_research":
@@ -67,6 +125,12 @@ struct ContentView: View {
                     SettingsView()
                 case "pipeline":
                      Text("Pipeline Tracker (Coming Soon)")
+                case "gallery":
+                    ReportGalleryView()
+                case "portfolio":
+                    PortfolioHealthView()
+                case "insights":
+                    AIInsightDashboard()
                 default:
                     ContentUnavailableView("Select a Feature", systemImage: "square.dashed")
                 }

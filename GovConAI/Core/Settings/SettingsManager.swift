@@ -60,8 +60,8 @@ class SettingsManager {
         didSet { UserDefaults.standard.set(preferLocalInference, forKey: "preferLocalInference") }
     }
     
-    var localAIProvider: String {
-        didSet { UserDefaults.standard.set(localAIProvider, forKey: "localAIProvider") }
+    var localAIProvider: LocalAIProvider {
+        didSet { UserDefaults.standard.set(localAIProvider.rawValue, forKey: "localAIProvider") }
     }
     
     var ollamaModelName: String {
@@ -96,7 +96,8 @@ class SettingsManager {
         
         self.stateLocalPortalUrl = UserDefaults.standard.string(forKey: "stateLocalPortalUrl") ?? ""
         self.preferLocalInference = UserDefaults.standard.bool(forKey: "preferLocalInference")
-        self.localAIProvider = UserDefaults.standard.string(forKey: "localAIProvider") ?? "Ollama"
+        let providerString = UserDefaults.standard.string(forKey: "localAIProvider") ?? "Ollama"
+        self.localAIProvider = LocalAIProvider(rawValue: providerString) ?? .ollama
         self.ollamaModelName = UserDefaults.standard.string(forKey: "ollamaModelName") ?? "qwen2.5:3b"
         self.selectedCloudProvider = UserDefaults.standard.string(forKey: "selectedCloudProvider") ?? "OpenAI"
         self.selectedOpenRouterModel = UserDefaults.standard.string(forKey: "selectedOpenRouterModel") ?? "deepseek/deepseek-chat"

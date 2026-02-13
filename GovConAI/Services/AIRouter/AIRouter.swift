@@ -4,13 +4,19 @@ actor AIRouter {
     static let shared = AIRouter()
     
     private let cloudService = CloudAIService(provider: .openAI)
-//    private let mlxService = MLXService.shared
+    private let mlxService = MLXService.shared
     private let ollamaService = OllamaService.shared
     
     /// Returns the active local service (standardized on Ollama)
     private var localService: AIServiceProtocol {
         get async {
-            return ollamaService
+            let provider = await SettingsManager.shared.localAIProvider
+            switch provider {
+            case .mlx:
+                return mlxService
+            case .ollama:
+                return ollamaService
+            }
         }
     }
     
@@ -102,8 +108,10 @@ actor AIRouter {
                         // Let's ensure AIServiceProtocol supports it
                         if let ollama = activeLocal as? OllamaService {
                             stream = await ollama.generateStream(prompt: finalPrompt)
+                        } else if let mlx = activeLocal as? MLXService {
+                            stream = await mlx.generateStream(prompt: finalPrompt)
                         } else {
-                            throw AIError.inferenceFailed("Ollama local provider is not available")
+                            throw AIError.inferenceFailed("Selected local provider is not available")
                         }
                         
                          for try await token in stream {

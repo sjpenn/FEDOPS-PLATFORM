@@ -25,11 +25,13 @@ enum AIError: Error, LocalizedError {
 
 protocol AIServiceProtocol: Sendable {
     func generate(prompt: String) async throws -> String
+    func generateEmbeddings(text: String) async throws -> [Float]
     func isReady() async -> Bool
 }
 
 enum LocalAIProvider: String, CaseIterable {
     case ollama = "Ollama"
+    case mlx = "MLX (Native)"
 }
 
 enum AIServiceType {
